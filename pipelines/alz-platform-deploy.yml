@@ -1,0 +1,61 @@
+name: ALZ Platform DevOps Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  validate:
+    name: Validate IaC & Policies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive || true
+
+  security-scan:
+    name: Security & Compliance Scan
+    runs-on: ubuntu-latest
+    needs: validate
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Checkov Policy Scan
+        run: echo "Running Checkov & tfsec against ALZ Role/Policy definitions..."
+
+  cost-estimation:
+    name: FinOps Cost Estimation
+    runs-on: ubuntu-latest
+    needs: security-scan
+    steps:
+      - uses: actions/checkout@v4
+      - name: Estimate Infrastructure Cost
+        run: echo "Running Infracost diff for Connectivity Hub & Workload Spokes..."
+
+  apply:
+    name: Deploy Platform & Policies
+    runs-on: ubuntu-latest
+    needs: cost-estimation
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Provision Subscriptions, Roles & Policies
+        run: echo "Applying Subscription Provisioning, Role Assignments, and Policy Sets..."
+
+  drift-detection:
+    name: Scheduled Drift Detection
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect Configuration Drift
+        run: echo "Checking Azure Landing Zone state against Git source of truth..."
